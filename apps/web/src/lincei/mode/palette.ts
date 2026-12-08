@@ -1,6 +1,6 @@
 import { filterCommandPaletteGroups as filterUpstreamGroups } from "~/components/CommandPalette.logic";
 
-import { withoutTechiePaletteItems } from "./researcherFilters";
+import { isTechiePaletteValue, withoutTechiePaletteItems } from "./researcherFilters";
 import { isTechieMode } from "./techieMode";
 
 /**
@@ -9,11 +9,22 @@ import { isTechieMode } from "./techieMode";
  * from data, so hiding one with a stylesheet would leave it reachable by Enter.
  */
 export function filterCommandPaletteGroups(
-  input: Parameters<typeof filterUpstreamGroups>[0],
+  ...[input, resolve]: Parameters<typeof filterUpstreamGroups>
 ): ReturnType<typeof filterUpstreamGroups> {
-  if (isTechieMode()) return filterUpstreamGroups(input);
-  return filterUpstreamGroups({
-    ...input,
-    activeGroups: withoutTechiePaletteItems(input.activeGroups),
-  });
+  if (isTechieMode()) return filterUpstreamGroups(input, resolve);
+  return filterUpstreamGroups(
+    {
+      ...input,
+      activeGroups: withoutTechiePaletteItems(input.activeGroups),
+      ...(input.allOptions && {
+        allOptions: {
+          rootGroups: withoutTechiePaletteItems(input.allOptions.rootGroups),
+          nestedItems: input.allOptions.nestedItems.filter(
+            (item) => !isTechiePaletteValue(item.value),
+          ),
+        },
+      }),
+    },
+    resolve,
+  );
 }

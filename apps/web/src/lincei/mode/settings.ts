@@ -15,13 +15,18 @@ export function useLinceiSettingsSearchItems<
   return useMemo(() => (techie ? items : withoutTechieSettings(items)), [items, techie]);
 }
 
-/** Settings pages for the current mode. */
-export function useLinceiSettingsNav<Item extends { readonly to: string }>(
-  items: ReadonlyArray<Item>,
-): ReadonlyArray<Item> {
+/** The settings sidebar's groups for the current mode, without a group left empty. */
+export function useLinceiSettingsNavGroups<Group extends { readonly paths: ReadonlyArray<string> }>(
+  groups: ReadonlyArray<Group>,
+): ReadonlyArray<Group> {
   const techie = useTechieMode();
-  return useMemo(
-    () => (techie ? items : items.filter((item) => !TECHIE_SETTINGS_PATHS.has(item.to))),
-    [items, techie],
-  );
+  return useMemo(() => {
+    if (techie) return groups;
+    return groups
+      .map((group) => ({
+        ...group,
+        paths: group.paths.filter((path) => !TECHIE_SETTINGS_PATHS.has(path)),
+      }))
+      .filter((group) => group.paths.length > 0);
+  }, [groups, techie]);
 }

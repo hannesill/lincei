@@ -1,60 +1,109 @@
-import { T3_PROJECT_FILE_NAME, type T3ProjectFile } from "@t3tools/contracts";
+import { type EnvironmentId, T3_PROJECT_FILE_NAME, type T3ProjectFile } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import { useAtomValue } from "@effect/atom-react";
-import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext } from "react";
 
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
+import { environmentCatalog } from "../../connection/catalog";
+import {
+  type EnvironmentPresentation,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../../state/environments";
 import { getProjectFileQueryAtom, optimisticFileAtom } from "../files/projectFilesQueryState";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
-import { resolveScopedSettingsTargets, selectScopedSettingsEnvironments } from "./scopedSettings";
+import {
+  applyPendingScopedWrites,
+  pendingScopedWritesAtom,
+  resolveScopedSettingsTargets,
+  selectScopedSettingsEnvironments,
+} from "./scopedSettings";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import { selectSingleEnvironmentScope } from "./settingsScopeAxis";
+
+type ProjectFileMember = readonly [
+  environmentId: EnvironmentId,
+  workspaceRoot: string,
+  physicalProjectKey: string,
+];
+
+const memberProjectFilesAtom = Atom.family((membersKey: string) => {
+  const members = JSON.parse(membersKey) as ReadonlyArray<ProjectFileMember>;
+  return Atom.make((get) => {
+    const files = new Map<string, T3ProjectFile | null>();
+    for (const [environmentId, workspaceRoot, physicalProjectKey] of members) {
+      const result = get(
+        getProjectFileQueryAtom(environmentId, workspaceRoot, T3_PROJECT_FILE_NAME),
+      );
+      if (result.waiting) continue;
+      const data =
+        get(optimisticFileAtom(environmentId, workspaceRoot, T3_PROJECT_FILE_NAME))?.data ??
+        AsyncResult.getOrElse(result, () => null);
+      files.set(
+        physicalProjectKey,
+        data === null || data.exists === false || data.truncated
+          ? null
+          : parseT3ProjectFile(data.contents),
+      );
+    }
+    return files;
+  }).pipe(Atom.withLabel(`web-settings-member-project-files:${membersKey}`));
+});
 
 function useMemberProjectFiles(scope: ReturnType<typeof resolveSettingsScope>) {
   const members = scope.kind === "project" || scope.kind === "checkout" ? scope.members : [];
   return useAtomValue(
-    Atom.make((get) => {
-      const files = new Map<string, T3ProjectFile | null>();
-      for (const member of members) {
-        const result = get(
-          getProjectFileQueryAtom(member.environmentId, member.workspaceRoot, T3_PROJECT_FILE_NAME),
-        );
-        if (result.waiting) continue;
-        const data =
-          get(optimisticFileAtom(member.environmentId, member.workspaceRoot, T3_PROJECT_FILE_NAME))
-            ?.data ?? Option.getOrNull(AsyncResult.value(result));
-        files.set(
+    memberProjectFilesAtom(
+      JSON.stringify(
+        members.map((member): ProjectFileMember => [
+          member.environmentId,
+          member.workspaceRoot,
           member.physicalProjectKey,
-          data === null || data.truncated ? null : parseT3ProjectFile(data.contents),
-        );
-      }
-      return files;
-    }),
+        ]),
+      ),
+    ),
   );
 }
 
 function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironment: boolean) {
   const groups = useSettingsProjectGroups();
-  const { environments: availableEnvironments } = useEnvironments();
+  const catalogEntries = useAtomValue(environmentCatalog.catalogValueAtom).entries;
+  const { environments: orderedEnvironments } = useEnvironments();
+  const environmentById = new Map(
+    orderedEnvironments.map((environment) => [environment.environmentId, environment]),
+  );
+  // Keep implicit target resolution in catalog order so pinning only changes picker order.
+  const catalogOrderedEnvironments = [...catalogEntries.keys()]
+    .map((id) => environmentById.get(id))
+    .filter((environment): environment is EnvironmentPresentation => environment !== undefined);
+  const availableEnvironments =
+    catalogOrderedEnvironments.length === orderedEnvironments.length
+      ? catalogOrderedEnvironments
+      : orderedEnvironments;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const m = useMessages();
   const search = singleEnvironment
     ? selectSingleEnvironmentScope(
         rawSearch,
-        resolveSettingsScope(rawSearch, groups, availableEnvironments),
+        resolveSettingsScope(rawSearch, groups, availableEnvironments, m),
         availableEnvironments,
         primaryEnvironmentId,
       )
     : rawSearch;
-  const scope = resolveSettingsScope(search, groups, availableEnvironments);
+  const scope = resolveSettingsScope(search, groups, availableEnvironments, m);
   const projectFiles = useMemberProjectFiles(scope);
+  const pendingWrites = useAtomValue(pendingScopedWritesAtom);
   const selected = selectScopedSettingsEnvironments(
     scope,
     availableEnvironments,
     primaryEnvironmentId,
   );
-  const targets = resolveScopedSettingsTargets(scope, selected.connectedEnvironments, projectFiles);
+  const targets = resolveScopedSettingsTargets(
+    scope,
+    applyPendingScopedWrites(selected.connectedEnvironments, pendingWrites),
+    projectFiles,
+  );
   const target =
     targets.find((candidate) => candidate.environmentId === selected.environment?.environmentId) ??
     targets[0] ??
@@ -65,6 +114,7 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
 const SettingsScopeContext = createContext<
   | (ReturnType<typeof useResolvedSettingsScope> & {
       singleEnvironment: boolean;
+      deviceOnly: boolean;
       search: SettingsScopeSearch;
       selectScope: (next: SettingsScopeSearch) => void;
     })
@@ -76,14 +126,17 @@ export function SettingsScopeProvider({
   onChange,
   children,
   singleEnvironment = false,
+  deviceOnly = false,
 }: {
   singleEnvironment?: boolean;
+  /** The page hides the scope picker, so its client settings save for this device. */
+  deviceOnly?: boolean;
   search: SettingsScopeSearch;
   onChange: (next: SettingsScopeSearch) => void;
   children: ReactNode;
 }) {
   const resolved = useResolvedSettingsScope(search, singleEnvironment);
-  const value = { ...resolved, singleEnvironment, selectScope: onChange };
+  const value = { ...resolved, singleEnvironment, deviceOnly, selectScope: onChange };
   return <SettingsScopeContext value={value}>{children}</SettingsScopeContext>;
 }
 

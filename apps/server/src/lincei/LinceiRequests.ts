@@ -188,3 +188,19 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(LinceiRequests, make);
+
+/**
+ * The service as ws.ts takes it. Optional so upstream's transport tests, which build the RPC
+ * layer from a mock of every service they know, need no Lincei line; server.ts always provides it.
+ */
+export const forTransport = Effect.serviceOption(LinceiRequests).pipe(
+  Effect.map(
+    Option.getOrElse(() =>
+      LinceiRequests.of({
+        handle: Effect.fn("LinceiRequests.handle")(() =>
+          Effect.die(new Error("LinceiRequests is not provided")),
+        ),
+      }),
+    ),
+  ),
+);

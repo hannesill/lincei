@@ -71,8 +71,8 @@ const make = Effect.gen(function* () {
   });
   yield* Ref.get(preferences).pipe(Effect.flatMap(applyToAgents));
 
-  const update: LinceiPreferences["Service"]["update"] = (patch) =>
-    Effect.gen(function* () {
+  const update: LinceiPreferences["Service"]["update"] = Effect.fn("LinceiPreferences.update")(
+    function* (patch) {
       const next = yield* Ref.updateAndGet(preferences, (current) => ({ ...current, ...patch }));
       yield* applyToAgents(next);
       // The mode already holds for this run; a failed write only loses it at the next start.
@@ -85,7 +85,8 @@ const make = Effect.gen(function* () {
         ),
       );
       return next;
-    });
+    },
+  );
 
   return LinceiPreferences.of({ get: Ref.get(preferences), update });
 });

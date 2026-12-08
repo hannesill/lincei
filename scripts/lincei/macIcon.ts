@@ -52,60 +52,58 @@ export class LinceiMacIconCatalogError extends Schema.TaggedError<LinceiMacIconC
  * `stageResourcesDir`. Fails when actool leaves no catalog, which an actool older than Xcode 26
  * can do without an error.
  */
-export function stageLinceiMacIconCatalog<E, R>(
+export const stageLinceiMacIconCatalog = Effect.fn("stageLinceiMacIconCatalog")(function* <E, R>(
   macIconPng: string,
   stageResourcesDir: string,
   tmpRoot: string,
   run: (command: ChildProcess.Command) => Effect.Effect<unknown, E, R>,
 ) {
-  return Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const project = linceiMacIconProject(macIconPng);
-    if (!(yield* fs.exists(project))) {
-      return yield* new LinceiMacIconCatalogError({
-        path: project,
-        reason: "the Icon Composer project is missing; run node scripts/lincei/icons.ts",
-      });
-    }
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const project = linceiMacIconProject(macIconPng);
+  if (!(yield* fs.exists(project))) {
+    return yield* new LinceiMacIconCatalogError({
+      path: project,
+      reason: "the Icon Composer project is missing; run node scripts/lincei/icons.ts",
+    });
+  }
 
-    const outputDir = path.join(tmpRoot, "lincei-icon-catalog");
-    yield* fs.makeDirectory(outputDir, { recursive: true });
-    const output = yield* run(
-      ChildProcess.make("xcrun", [
-        "actool",
-        project,
-        "--compile",
-        outputDir,
-        "--platform",
-        "macosx",
-        "--target-device",
-        "mac",
-        "--minimum-deployment-target",
-        // Electron's LSMinimumSystemVersion; the flat renditions for older macOS come with it.
-        "13.0",
-        "--app-icon",
-        LINCEI_MAC_ICON_NAME,
-        "--output-partial-info-plist",
-        path.join(outputDir, "partial-info.plist"),
-      ]),
-    );
+  const outputDir = path.join(tmpRoot, "lincei-icon-catalog");
+  yield* fs.makeDirectory(outputDir, { recursive: true });
+  const output = yield* run(
+    ChildProcess.make("xcrun", [
+      "actool",
+      project,
+      "--compile",
+      outputDir,
+      "--platform",
+      "macosx",
+      "--target-device",
+      "mac",
+      "--minimum-deployment-target",
+      // Electron's LSMinimumSystemVersion; the flat renditions for older macOS come with it.
+      "13.0",
+      "--app-icon",
+      LINCEI_MAC_ICON_NAME,
+      "--output-partial-info-plist",
+      path.join(outputDir, "partial-info.plist"),
+    ]),
+  );
 
-    const catalog = path.join(outputDir, "Assets.car");
-    if (!(yield* fs.exists(catalog))) {
-      return yield* new LinceiMacIconCatalogError({
-        path: project,
-        reason: [
-          "actool wrote no Assets.car; compiling an .icon needs Xcode 26 or newer",
-          typeof output === "string" ? output.trim() : "",
-        ]
-          .filter(Boolean)
-          .join(": "),
-      });
-    }
-    yield* fs.copyFile(catalog, path.join(stageResourcesDir, "Assets.car"));
-  });
-}
+  const catalog = path.join(outputDir, "Assets.car");
+  if (!(yield* fs.exists(catalog))) {
+    return yield* new LinceiMacIconCatalogError({
+      path: project,
+      reason: [
+        "actool wrote no Assets.car; compiling an .icon needs Xcode 26 or newer",
+        typeof output === "string" ? output.trim() : "",
+      ]
+        .filter(Boolean)
+        .join(": "),
+    });
+  }
+  yield* fs.copyFile(catalog, path.join(stageResourcesDir, "Assets.car"));
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -127,28 +125,25 @@ export function addLinceiMacIconToBuildConfig(build: Record<string, unknown>) {
 }
 
 /** Runs actool and returns what it printed; whether it wrote a catalog says more than its exit. */
-const runActool = (command: ChildProcess.Command) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    return yield* spawner.string(command, { includeStderr: true });
-  });
+const runActool = Effect.fn("runActool")(function* (command: ChildProcess.Command) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  return yield* spawner.string(command, { includeStderr: true });
+});
 
 /**
  * The desktop build's hook, called after `createBuildConfig` once the stage's `prod-resources`
  * exist. A Mac build gets the catalog staged there and named in its `mac` config, or fails;
  * other platforms are left alone.
  */
-export function addLinceiMacIcon(
+export const addLinceiMacIcon = Effect.fn("addLinceiMacIcon")(function* (
   platform: string,
   build: Record<string, unknown>,
   macIconPng: string,
   stageProdResourcesDir: string,
 ) {
-  return Effect.gen(function* () {
-    if (platform !== "mac") return;
-    const fs = yield* FileSystem.FileSystem;
-    const tmpRoot = yield* fs.makeTempDirectoryScoped({ prefix: "lincei-icon-catalog-" });
-    yield* stageLinceiMacIconCatalog(macIconPng, stageProdResourcesDir, tmpRoot, runActool);
-    addLinceiMacIconToBuildConfig(build);
-  }).pipe(Effect.scoped);
-}
+  if (platform !== "mac") return;
+  const fs = yield* FileSystem.FileSystem;
+  const tmpRoot = yield* fs.makeTempDirectoryScoped({ prefix: "lincei-icon-catalog-" });
+  yield* stageLinceiMacIconCatalog(macIconPng, stageProdResourcesDir, tmpRoot, runActool);
+  addLinceiMacIconToBuildConfig(build);
+}, Effect.scoped);

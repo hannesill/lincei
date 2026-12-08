@@ -2,7 +2,7 @@
   "uuid": "snap-shot@lincei.studio",
   "name": "Lincei SnapShots",
   "description": "Allows Lincei to capture the focused window, identify it for optional accessibility text, and animate it into Lincei. Disable this extension to revoke access.",
-  "shell-version": ["45", "46", "47", "48", "49", "50"],
-  "version": 2,
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 3,
   "url": "https://github.com/hannesill/lincei"
 }

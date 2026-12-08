@@ -42,6 +42,15 @@ const exited = (code: number): ProcessRunner.ProcessRunOutput => ({
 
 const isTar = (command: string) => /(?:^|[\\/])tar(?:\.exe)?$/.test(command);
 
+const setProcessEnv = (name: string, value: string) => {
+  const previous = process.env[name];
+  process.env[name] = value;
+  return () => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  };
+};
+
 /**
  * Runs `ensure` on a machine described by `input`: its kind, whether uv is on
  * PATH, and which release the download is checked against. `tar` unpacks a
@@ -232,15 +241,8 @@ describe("UvInstallation", () => {
         // No uv on PATH, whatever the runner has installed. Windows' tar is
         // run by its full path and needs none.
         yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const saved = process.env.PATH;
-            process.env.PATH = "";
-            return saved;
-          }),
-          (saved) =>
-            Effect.sync(() => {
-              process.env.PATH = saved;
-            }),
+          Effect.sync(() => setProcessEnv("PATH", "")),
+          (restore) => Effect.sync(restore),
         );
         const managed = yield* UvInstallation.ensure({
           managedDirectory,

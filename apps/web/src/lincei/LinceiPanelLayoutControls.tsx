@@ -6,6 +6,8 @@ import {
 } from "~/components/chat/PanelLayoutControls";
 
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { previewEnvironment } from "~/state/preview";
+import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ImageRequestPrompt } from "./ImageRequestPrompt";
 import { useTechieModeSync } from "./mode/techieModeSwitch";
@@ -23,8 +25,9 @@ import { ResearchBoardButton, type ResearchBoardTarget } from "./ResearchBoardBu
 export function LinceiPanelLayoutControls({
   research,
   ...controls
-}: PanelLayoutControlsProps & { readonly research: ResearchBoardTarget }) {
+}: PanelLayoutControlsProps & { readonly research: Omit<ResearchBoardTarget, "openPreview"> }) {
   useTechieModeSync(usePrimaryEnvironmentId());
+  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   return (
     <>
       <ImageRequestPrompt
@@ -33,7 +36,7 @@ export function LinceiPanelLayoutControls({
         threadRef={research.threadRef}
         phase={research.phase}
       />
-      <ResearchBoardButton {...research} />
+      <ResearchBoardButton {...research} openPreview={openPreview} />
       <PanelLayoutControls {...controls} />
     </>
   );

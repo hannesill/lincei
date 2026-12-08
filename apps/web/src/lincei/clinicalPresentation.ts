@@ -14,14 +14,6 @@ import { isLoopbackHost } from "@t3tools/shared/preview";
 
 import type { ClinicalStatusView } from "./linceiAnswers";
 
-/**
- * The first-run wizard's stages, of which the last is Lincei's own step.
- * `scripts/lincei/identity.ts` writes the same list into the header of
- * upstream's wizard, which shows the first three. The two have to read the
- * same, or the header changes its words on the way to the last step.
- */
-export const WIZARD_STAGES = ["Computer", "Agent", "Import", "Data"] as const;
-
 export type ClinicalStepState = "done" | "active" | "failed" | "pending";
 
 /** Setup's steps in the order they run. */

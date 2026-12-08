@@ -1,5 +1,5 @@
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 
 export function modelFavoriteKey(provider: ProviderInstanceId, model: string): string {
   return `${provider}:${model}`;
@@ -22,7 +22,7 @@ export function modelMatchesCatalogQuery(input: {
   readonly providerLabel: string;
   readonly query: string;
 }): boolean {
-  const query = input.query.trim().toLocaleLowerCase();
+  const query = input.query.trim().toLocaleLowerCase().normalize("NFC");
   if (query.length === 0) {
     return true;
   }
@@ -32,29 +32,81 @@ export function modelMatchesCatalogQuery(input: {
     input.model.subtitle,
     input.model.selection.model,
     input.providerLabel,
-  ].some((value) => value.toLocaleLowerCase().includes(query));
+  ].some((value) => value.toLocaleLowerCase().normalize("NFC").includes(query));
 }
 
-export function pendingModelAfterPress(input: {
-  readonly current: ModelOption | null;
-  readonly pressed: ModelOption;
-  readonly pressedIsApplied: boolean;
-}): ModelOption | null {
-  if (input.pressedIsApplied) {
-    return null;
+export function favoriteCatalogModels(
+  providerGroups: ReadonlyArray<ProviderGroup>,
+  favoriteKeys: ReadonlySet<string>,
+): ReadonlyArray<ModelOption> {
+  if (favoriteKeys.size === 0) {
+    return [];
   }
-  return input.current?.key === input.pressed.key ? input.current : input.pressed;
+  return providerGroups.flatMap((group) =>
+    group.models.filter(
+      (model) =>
+        favoriteKeys.has(model.key) &&
+        !group.subProviders?.some(
+          (subProvider) =>
+            subProvider.name === model.subtitle && subProvider.unavailableReason !== undefined,
+        ),
+    ),
+  );
 }
 
-export function canCommitPendingModel(
-  pending: ModelOption,
+export function visibleCatalogModels(input: {
+  readonly models: ReadonlyArray<ModelOption>;
+  readonly providerLabel: string;
+  readonly query: string;
+  readonly favoriteKeys: ReadonlySet<string>;
+  readonly favoritesOnly: boolean;
+  readonly showLegacy: boolean;
+  readonly isDisplayed: (model: ModelOption) => boolean;
+}): ReadonlyArray<ModelOption> {
+  const catalogModels =
+    input.showLegacy || input.favoritesOnly || input.query.trim().length > 0
+      ? input.models
+      : input.models.filter(
+          (model) =>
+            !model.isLegacy || input.isDisplayed(model) || input.favoriteKeys.has(model.key),
+        );
+  return favoritesFirst(
+    catalogModels.filter(
+      (model) =>
+        (!input.favoritesOnly || input.favoriteKeys.has(model.key)) &&
+        modelMatchesCatalogQuery({
+          model,
+          providerLabel: input.providerLabel,
+          query: input.query,
+        }),
+    ),
+    input.favoriteKeys,
+  );
+}
+
+export function canSelectModelOption(
+  option: ModelOption,
   groups: ReadonlyArray<ProviderGroup>,
 ): boolean {
   return groups.some((group) =>
     group.models.some(
-      (model) => model.key === pending.key && !model.isUnavailable && !model.isHidden,
+      (model) => model.key === option.key && !model.isUnavailable && !model.isHidden,
     ),
   );
+}
+
+export function modelSelectionForPress(input: {
+  readonly pressed: ModelOption;
+  readonly pressedIsApplied: boolean;
+  readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
+}): ModelOption | null {
+  if (input.pressedIsApplied || !canSelectModelOption(input.pressed, input.providerGroups)) {
+    return null;
+  }
+  return input.restoreSelection
+    ? { ...input.pressed, selection: input.restoreSelection(input.pressed.selection) }
+    : input.pressed;
 }
 
 export function providerSectionIsCollapsed(input: {

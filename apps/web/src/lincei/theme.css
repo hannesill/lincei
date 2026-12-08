@@ -192,7 +192,7 @@ html:not([data-theme-id]) {
      * (PullRequestComposer.tsx, DeviceStreamView.tsx). In dark those tokens are light, so
      * that they read as text on black. An element that pairs the fill with white text gets a
      * deeper value of its own. No attribute marks that pairing, so these two selectors are
-     * the only ones here that name utility classes; their anchors are the class strings.
+     * the only ones here that name colour utilities; their anchors are the class strings.
      */
     & :is(.bg-destructive, .bg-destructive\/90).text-white {
       --destructive: #d42c2c;
@@ -237,7 +237,7 @@ html:not([data-theme-id])
     [data-slot="preview-card-popup"],
     [data-slot="toast-viewport"] > *,
     [data-slot="toast-popup"],
-    [data-slot="dialog-popup"]:not(:has([aria-label^="Close "][aria-label$=" preview"])),
+    [data-slot="dialog-popup"].dialog-glass,
     [data-slot="alert-dialog-popup"],
     [data-slot="command-dialog-popup"]
   ) {
@@ -250,38 +250,13 @@ html:not([data-theme-id]) [data-slot="tooltip-popup"] {
   box-shadow: 2px 2px 0 var(--contrast-input);
 }
 
-/*
- * The composer: the ink line in place of upstream's 8% hairline, and no blurred drop
- * shadow. With the strip below it, upstream clips the shared backdrop to a rounded shape;
- * the same shape with square corners keeps the backdrop inside the outline.
- */
+/* The composer: the ink line in place of upstream's 8% hairline, and no blurred drop shadow. */
 html:not([data-theme-id]) [data-slot="composer-shell"] {
   --chat-composer-outline: var(--contrast-input);
 }
 
-html:not([data-theme-id]) :is([data-slot="composer-host"], [data-chat-composer-main-surface]),
-html:not([data-theme-id]) [data-slot="composer-context-strip"]::before {
+html:not([data-theme-id]) :is([data-slot="composer-host"], [data-chat-composer-main-surface]) {
   box-shadow: none;
-}
-
-html:not([data-theme-id]) [data-slot="composer-context-strip"]::before {
-  border-color: var(--chat-composer-outline);
-}
-
-@supports (clip-path: shape(from 0 0, line to 1px 1px)) {
-  html:not([data-theme-id]) [data-slot="composer-shell"][data-with-context]::before {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - var(--chat-composer-context-extension)),
-      calc(100% - var(--chat-composer-drawer-inset))
-        calc(100% - var(--chat-composer-context-extension)),
-      calc(100% - var(--chat-composer-drawer-inset)) 100%,
-      var(--chat-composer-drawer-inset) 100%,
-      var(--chat-composer-drawer-inset) calc(100% - var(--chat-composer-context-extension)),
-      0 calc(100% - var(--chat-composer-context-extension))
-    );
-  }
 }
 
 /*
@@ -320,10 +295,16 @@ html:not([data-theme-id])
     var(--tw-ring-shadow, 0 0 #0000);
 }
 
-/* Links in chat are ink like the prose around them, so they are underlined. */
+/* Links in chat are ink like the prose around them, so they are underlined. File links,
+   context chips and footnote markers own their look. */
 html:not([data-theme-id])
   .chat-markdown
-  a:not(.chat-markdown-file-link, [data-footnote-ref], [data-footnote-backref]) {
+  a:not(
+    .chat-markdown-file-link,
+    :has([data-slot="context-chip-label"]),
+    [data-footnote-ref],
+    [data-footnote-backref]
+  ) {
   background-image: none;
   text-decoration: underline 1px;
   text-underline-offset: 0.2em;
@@ -331,10 +312,12 @@ html:not([data-theme-id])
 
 html:not([data-theme-id])
   .chat-markdown
-  a:not(.chat-markdown-file-link, [data-footnote-ref], [data-footnote-backref]):is(
-    :hover,
-    :focus-visible
-  ) {
+  a:not(
+    .chat-markdown-file-link,
+    :has([data-slot="context-chip-label"]),
+    [data-footnote-ref],
+    [data-footnote-backref]
+  ):is(:hover, :focus-visible) {
   text-decoration-thickness: 2px;
 }
 
