@@ -492,29 +492,28 @@ const make = Effect.gen(function* () {
   const runProvision = (planned: Plan) =>
     run(planned).pipe(
       Effect.catchTags({
-        ClinicalProvisionError: (error) =>
-          Effect.gen(function* () {
-            yield* Effect.logWarning(error);
-            const detail = error.outputTail === undefined ? {} : { detail: error.outputTail };
-            // Up to the packages step an update has only added to what was there.
-            const keptWorking =
-              planned.tools === "update" && error.step !== "skills" && (yield* toolsStillRun);
-            return keptWorking
-              ? describe({
-                  state: "ready",
-                  step: error.step,
-                  message: UPDATE_PENDING_MESSAGE,
-                  demoDataset: planned.demoDataset,
-                  ...detail,
-                })
-              : describe({
-                  state: "failed",
-                  step: error.step,
-                  message: describeFailure(error),
-                  demoDataset: (yield* Ref.get(statusRef)).demoDataset,
-                  ...detail,
-                });
-          }),
+        ClinicalProvisionError: Effect.fn("ClinicalRuntime.provisionFailed")(function* (error) {
+          yield* Effect.logWarning(error);
+          const detail = error.outputTail === undefined ? {} : { detail: error.outputTail };
+          // Up to the packages step an update has only added to what was there.
+          const keptWorking =
+            planned.tools === "update" && error.step !== "skills" && (yield* toolsStillRun);
+          return keptWorking
+            ? describe({
+                state: "ready",
+                step: error.step,
+                message: UPDATE_PENDING_MESSAGE,
+                demoDataset: planned.demoDataset,
+                ...detail,
+              })
+            : describe({
+                state: "failed",
+                step: error.step,
+                message: describeFailure(error),
+                demoDataset: (yield* Ref.get(statusRef)).demoDataset,
+                ...detail,
+              });
+        }),
       }),
       Effect.tap((next) => Ref.set(statusRef, next)),
     );

@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import { parse as parseYaml } from "yaml";
 
 /** The user-scope skill folders of the providers that load skills by name. */
@@ -85,34 +86,47 @@ const comparable = (platform: NodeJS.Platform, target: string) =>
  * Where a link in a skills folder points, in `comparable` form, when it points
  * into `bundle` (a resolved path).
  */
-const ownedTarget = (link: string, bundle: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const platform = yield* HostProcess.Platform;
-    const inBundle = comparable(platform, bundle + path.sep);
-    return yield* fileSystem.readLink(link).pipe(
-      Effect.map((target) => comparable(platform, path.resolve(path.dirname(link), target))),
-      Effect.map((target) => (target.startsWith(inBundle) ? target : undefined)),
-      Effect.orElseSucceed(() => undefined),
-    );
-  });
+const ownedTarget = Effect.fn("ClinicalSkillLinks.ownedTarget")(function* (
+  link: string,
+  bundle: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const platform = yield* HostProcess.Platform;
+  const inBundle = comparable(platform, bundle + path.sep);
+  return yield* fileSystem.readLink(link).pipe(
+    Effect.map((target) => comparable(platform, path.resolve(path.dirname(link), target))),
+    Effect.map((target) => (target.startsWith(inBundle) ? target : undefined)),
+    Effect.orElseSucceed(() => undefined),
+  );
+});
 
 /** Whether anything is at `link`, including a link that leads nowhere. */
-const occupied = (link: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    if (yield* fileSystem.exists(link).pipe(Effect.orElseSucceed(() => false))) return true;
-    return Option.isSome(yield* Effect.option(fileSystem.readLink(link)));
-  });
+const occupied = Effect.fn("ClinicalSkillLinks.occupied")(function* (link: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  if (yield* fileSystem.exists(link).pipe(Effect.orElseSucceed(() => false))) return true;
+  return Option.isSome(yield* Effect.option(fileSystem.readLink(link)));
+});
 
 /** Links `link` to the skill folder `source`: a junction on Windows, a symlink elsewhere. */
-const linkSkill = (source: string, link: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    if ((yield* HostProcess.Platform) !== "win32") return yield* fileSystem.symlink(source, link);
-    return yield* Effect.tryPromise(() => NodeFSP.symlink(source, link, "junction"));
+const linkSkill = Effect.fn("ClinicalSkillLinks.linkSkill")(function* (
+  source: string,
+  link: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  if ((yield* HostProcess.Platform) !== "win32") return yield* fileSystem.symlink(source, link);
+  return yield* Effect.tryPromise({
+    try: () => NodeFSP.symlink(source, link, "junction"),
+    catch: (cause) =>
+      PlatformError.systemError({
+        _tag: "Unknown",
+        module: "FileSystem",
+        method: "symlink",
+        pathOrDescriptor: link,
+        cause,
+      }),
   });
+});
 
 /** Resolved, because links are compared by resolved path and macOS reaches a home through a symlink. */
 const resolvedBundle = (bundle: string) =>

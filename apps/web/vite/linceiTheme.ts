@@ -284,15 +284,18 @@ export const THEME_SELECTORS: ReadonlyArray<ThemeSelector> = [
     anchors: [slot("toast", "toast-popup")],
   },
   {
-    // The exclusion stops matching: the image preview gets a frame and a shadow.
-    what: "Floating layer: dialogs, but not the frameless image preview",
-    selector:
-      '[data-slot="dialog-popup"]:not(:has([aria-label^="Close "][aria-label$=" preview"]))',
+    // Keyed on upstream's glass surface, which the frameless media variant (image, video
+    // and HTML previews) leaves out. Should the media class gain it, those previews get a
+    // frame and a shadow.
+    what: "Floating layer: dialogs, but not the frameless media previews",
+    selector: '[data-slot="dialog-popup"].dialog-glass',
     anchors: [
       slot("dialog", "dialog-popup"),
+      ui("dialog", 'variant === "media" ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS'),
+      { file: `${UI}/dialog-styles.ts`, text: "const DIALOG_POPUP_CLASS = `dialog-glass " },
       {
-        file: "apps/web/src/components/chat/ExpandedImageDialog.tsx",
-        text: "aria-label={`Close ${mediaLabel} preview`}",
+        file: `${UI}/dialog-styles.ts`,
+        text: "const DIALOG_MEDIA_POPUP_CLASS = `${DIALOG_POPUP_BASE_CLASS} max-h-[92vh]",
       },
     ],
   },
@@ -324,22 +327,10 @@ export const THEME_SELECTORS: ReadonlyArray<ThemeSelector> = [
     selector: ':is([data-slot="composer-host"], [data-chat-composer-main-surface])',
     anchors: [
       { file: COMPOSER, text: 'data-slot="composer-host"' },
-      { file: COMPOSER, text: 'data-chat-composer-main-surface="true"' },
-    ],
-  },
-  {
-    what: "Composer: the strip below it, outlined like the composer",
-    selector: '[data-slot="composer-context-strip"]::before',
-    anchors: [{ file: COMPOSER, text: 'data-slot="composer-context-strip"' }],
-  },
-  {
-    what: "Composer: the backdrop shared with the strip, clipped square",
-    selector: '[data-slot="composer-shell"][data-with-context]::before',
-    anchors: [
-      { file: COMPOSER, text: "data-with-context={contextStrip || undefined}" },
-      { file: COMPOSER, text: "before:[clip-path:shape(from_0_22px," },
-      { file: COMPOSER, text: "[--chat-composer-context-extension:" },
-      { file: COMPOSER, text: "[--chat-composer-drawer-inset:" },
+      {
+        file: "apps/web/src/components/chat/ChatComposer.tsx",
+        text: 'data-chat-composer-main-surface="true"',
+      },
     ],
   },
   // The next four replace fills upstream takes from --input, which is ink in this look. A
@@ -382,9 +373,12 @@ export const THEME_SELECTORS: ReadonlyArray<ThemeSelector> = [
   {
     what: "Links in chat: underlined, since they are ink like the prose",
     selector:
-      ".chat-markdown a:not(.chat-markdown-file-link, [data-footnote-ref], [data-footnote-backref])",
+      '.chat-markdown a:not( .chat-markdown-file-link, :has([data-slot="context-chip-label"]), [data-footnote-ref], [data-footnote-backref] )',
     anchors: [
-      { file: INDEX_CSS, text: ".chat-markdown a:not(.chat-markdown-file-link) {" },
+      {
+        file: INDEX_CSS,
+        text: '.chat-markdown a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {',
+      },
       { file: INDEX_CSS, text: ".chat-markdown a[data-footnote-ref]," },
       { file: INDEX_CSS, text: ".chat-markdown a[data-footnote-backref] {" },
     ],
@@ -405,9 +399,9 @@ export const THEME_SELECTORS: ReadonlyArray<ThemeSelector> = [
     anchors: [{ file: INDEX_CSS, text: "html[data-theme-id] .chat-markdown pre {" }],
   },
   {
-    // The one rule keyed on utility classes: nothing else marks white text on a status
-    // fill. When a class string changes, the dark fill falls back to the light status
-    // colour and white text on it no longer reaches 4.5:1.
+    // Keyed on colour utilities: nothing else marks white text on a status fill. When a
+    // class string changes, the dark fill falls back to the light status colour and white
+    // text on it no longer reaches 4.5:1.
     what: "Dark: a deeper red under upstream's hard-coded white text",
     selector: ":is(.bg-destructive, .bg-destructive\\/90).text-white",
     anchors: [

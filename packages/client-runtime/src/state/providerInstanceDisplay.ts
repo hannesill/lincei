@@ -26,13 +26,26 @@ export function resolveProviderInstanceDisplayName(
   return trimmedSnapshotName || kindLabel;
 }
 
+// A letter with the combining marks after it, which NFC cannot always fold into one character.
+const glyphs = (word: string) => word.match(/\P{M}\p{M}*/gu) ?? [];
+
 export function providerInstanceInitials(label: string): string {
-  const words = label.replace(/[_-]+/g, " ").split(/\s+/u).filter(Boolean);
+  // Punctuation separates words so "Codex (hub)" reads CH, not C(. An apostrophe
+  // inside a word stays ("Theo's Codex" is TC); a quoting one does not
+  // ("Codex 'hub'" is CH). A single camel-case word splits at its humps, so
+  // "ClaudeProx" is CP, but "ClaudeProx Work" keeps its own words and is CW.
+  const toWords = (text: string) =>
+    text
+      .split(/\s+/u)
+      .map((word) => word.replace(/^['’]+|['’]+$/gu, ""))
+      .filter(Boolean);
+  let words = toWords(label.normalize("NFC").replace(/[^\P{P}'’]+/gu, " "));
+  if (words.length === 1) words = toWords(words[0]!.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2"));
   if (words.length === 0) return "";
-  if (words.length === 1) return Array.from(words[0]!).slice(0, 2).join("").toUpperCase();
+  if (words.length === 1) return glyphs(words[0]!).slice(0, 2).join("").toUpperCase();
   return words
     .slice(0, 2)
-    .map((word) => Array.from(word)[0]?.toUpperCase() ?? "")
+    .map((word) => glyphs(word)[0]?.toUpperCase() ?? "")
     .join("");
 }
 
@@ -42,21 +55,37 @@ export function normalizeProviderAccentColor(value: string | undefined): string 
   return /^#[0-9a-fA-F]{6}$/u.test(trimmed) ? trimmed : undefined;
 }
 
+export function providerAccentForegroundColor(accentColor: string) {
+  const linearChannel = (offset: number) => {
+    const value = Number.parseInt(accentColor.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance =
+    0.2126 * linearChannel(1) + 0.7152 * linearChannel(3) + 0.0722 * linearChannel(5);
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? "#000000" : "#ffffff";
+}
+
 export function shouldShowInstanceBadge(
   entry: {
     readonly driverKind: ProviderDriverKind;
     readonly accentColor?: string | undefined;
     readonly acpRegistryAgentId?: string | undefined;
+    readonly enabled: boolean;
   },
   entries: Iterable<{
     readonly driverKind: ProviderDriverKind;
     readonly acpRegistryAgentId?: string | undefined;
+    readonly enabled: boolean;
   }>,
 ): boolean {
-  if (entry.accentColor) return true;
+  if (normalizeProviderAccentColor(entry.accentColor)) return true;
   let sharedProviderCount = 0;
   for (const candidate of entries) {
     if (candidate.driverKind !== entry.driverKind) continue;
+    // Historical threads still need to distinguish accounts that are all disabled.
+    if (entry.enabled && !candidate.enabled) continue;
     if (
       entry.driverKind === "acpRegistry" &&
       candidate.acpRegistryAgentId !== entry.acpRegistryAgentId

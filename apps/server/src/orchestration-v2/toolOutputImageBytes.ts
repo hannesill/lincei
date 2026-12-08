@@ -1,4 +1,5 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   readToolOutputImage,
@@ -101,18 +102,15 @@ function strip(
   return next ?? record;
 }
 
-/**
- * Tools that read or capture an image return the whole file as base64, and a turn item is stored
- * twice: in the event log and in the projection. Only the blocks `toolOutputImageBlocks` finds,
- * within the asset size limit, are ever read back; previews of a read file load from
- * `viewedImagePath`, and context handoff skips tool items.
- */
+/** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served.
+ * A viewedImagePath previews the file itself, so its item serves none; context handoffs skip tools. */
 export function stripUnservedToolOutputImageBytes(
   item: OrchestrationV2TurnItem,
 ): OrchestrationV2TurnItem {
   if (item.type !== "dynamic_tool" || typeof item.output !== "object" || item.output === null) {
     return item;
   }
-  const output = strip(item.output, undefined, { output: item.output, served: undefined }, 0);
+  const served = viewedImagePreviewPath(item.viewedImagePath) === undefined ? undefined : [];
+  const output = strip(item.output, undefined, { output: item.output, served }, 0);
   return output === item.output ? item : { ...item, output };
 }

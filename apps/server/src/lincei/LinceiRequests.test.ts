@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
@@ -123,7 +124,9 @@ const withRequests = <A, E>(
     // Never the developer's own dataset store.
     Layer.succeed(HostProcess.Environment, {}),
     // The paths above are a Mac's, whatever this host is.
-  ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodePath.layerPosix)));
+  ).pipe(
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodePath.layerPosix, NodeCrypto.layer)),
+  );
 
   return Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -391,7 +394,7 @@ describe("LinceiRequests", () => {
     ),
   );
   it("decodes a PhysioNet password into a value that does not print", () => {
-    const request = Schema.decodeUnknownSync(LinceiRequest)({
+    const request = Schema.decodeSync(LinceiRequest)({
       _tag: "ClinicalDatasetDownload",
       name: "mimic-iv",
       credentials: { username: "ada", password: "correct-horse-battery-staple" },

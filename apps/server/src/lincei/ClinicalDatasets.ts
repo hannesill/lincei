@@ -1170,8 +1170,8 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const add: ClinicalDatasets["Service"]["add"] = (input) =>
-    Effect.gen(function* () {
+  const add: ClinicalDatasets["Service"]["add"] = Effect.fn("ClinicalDatasets.add")(
+    function* (input) {
       const name = yield* datasetName(input.name);
       const { source } = input;
       yield* requireM4;
@@ -1182,10 +1182,11 @@ const make = Effect.gen(function* () {
         "add",
         prepare(name, "add", ["init", name, "--src", source, "--no-interactive"], [source]),
       );
-    });
+    },
+  );
 
-  const download: ClinicalDatasets["Service"]["download"] = (input) =>
-    Effect.gen(function* () {
+  const download: ClinicalDatasets["Service"]["download"] = Effect.fn("ClinicalDatasets.download")(
+    function* (input) {
       const name = yield* datasetName(input.name);
       const dataset = (yield* list).find((candidate) => candidate.name === name);
       if (dataset === undefined) {
@@ -1214,76 +1215,78 @@ const make = Effect.gen(function* () {
           agreementUrl: dataset.agreementUrl ?? plannedAgreementUrl,
         }),
       );
-    });
+    },
+  );
 
-  const fetchImages: ClinicalDatasets["Service"]["fetchImages"] = (input) =>
-    Effect.gen(function* () {
-      const name = yield* datasetName(input.name);
-      yield* requireM4;
-      const fetchFlags = (yield* m4Commands).get("fetch-images");
-      if (fetchFlags === undefined) {
-        return yield* new ClinicalDatasetsError({
-          message:
-            "The installed clinical research tools cannot fetch images yet. Update them under Settings, Clinical Data, then ask the agent again.",
-        });
-      }
-      const dataset = (yield* list).find((candidate) => candidate.name === name);
-      if (dataset === undefined) {
-        return yield* new ClinicalDatasetsError({ message: unknownDataset(input.name) });
-      }
-      const credentials = dataset.requiresCredentials ? input.credentials : undefined;
-      if (credentials !== undefined && !fetchFlags.includes(LOGIN_ON_STDIN)) {
-        return yield* new ClinicalDatasetsError({ message: loginNotPossible(name) });
-      }
-      // As for a download: a definition an agent rewrote must not take the login elsewhere.
-      const plannedAgreementUrl =
-        credentials === undefined ? undefined : yield* requirePhysioNetSource(name);
-      let progress: ClinicalDatasetJob = {
-        kind: "download",
-        state: "running",
-        phase: "starting",
-        completed: 0,
-        message: "Fetching images.",
-      };
-      // Checked and registered with nothing in between, so no job starts on the
-      // dataset's files until the fetch is over, and none is running now.
-      if (removing.has(name)) {
-        return yield* new ClinicalDatasetsError({
-          message: `${name} is being removed, so no images are fetched from it.`,
-        });
-      }
-      if (jobs.get(name)?.state === "running") {
-        return yield* new ClinicalDatasetsError({
-          message: `${name} is being prepared. Wait for that to finish, then ask the agent in the conversation to fetch the images again.`,
-        });
-      }
-      yield* Effect.acquireUseRelease(
-        Effect.sync(() => fetching.set(name, (fetching.get(name) ?? 0) + 1)),
-        () =>
-          runM4(
-            name,
-            "fetch",
-            ["fetch-images", name, "--from-csv", input.list],
-            credentials === undefined
-              ? undefined
-              : {
-                  credentials,
-                  arguments: [LOGIN_ON_STDIN],
-                  agreementUrl: dataset.agreementUrl ?? plannedAgreementUrl,
-                },
-            (event) => {
-              progress = advanceJob(progress, event);
-              input.onProgress?.(progress);
-            },
-          ),
-        () =>
-          Effect.sync(() => {
-            const others = (fetching.get(name) ?? 1) - 1;
-            if (others > 0) fetching.set(name, others);
-            else fetching.delete(name);
-          }),
-      );
-    });
+  const fetchImages: ClinicalDatasets["Service"]["fetchImages"] = Effect.fn(
+    "ClinicalDatasets.fetchImages",
+  )(function* (input) {
+    const name = yield* datasetName(input.name);
+    yield* requireM4;
+    const fetchFlags = (yield* m4Commands).get("fetch-images");
+    if (fetchFlags === undefined) {
+      return yield* new ClinicalDatasetsError({
+        message:
+          "The installed clinical research tools cannot fetch images yet. Update them under Settings, Clinical Data, then ask the agent again.",
+      });
+    }
+    const dataset = (yield* list).find((candidate) => candidate.name === name);
+    if (dataset === undefined) {
+      return yield* new ClinicalDatasetsError({ message: unknownDataset(input.name) });
+    }
+    const credentials = dataset.requiresCredentials ? input.credentials : undefined;
+    if (credentials !== undefined && !fetchFlags.includes(LOGIN_ON_STDIN)) {
+      return yield* new ClinicalDatasetsError({ message: loginNotPossible(name) });
+    }
+    // As for a download: a definition an agent rewrote must not take the login elsewhere.
+    const plannedAgreementUrl =
+      credentials === undefined ? undefined : yield* requirePhysioNetSource(name);
+    let progress: ClinicalDatasetJob = {
+      kind: "download",
+      state: "running",
+      phase: "starting",
+      completed: 0,
+      message: "Fetching images.",
+    };
+    // Checked and registered with nothing in between, so no job starts on the
+    // dataset's files until the fetch is over, and none is running now.
+    if (removing.has(name)) {
+      return yield* new ClinicalDatasetsError({
+        message: `${name} is being removed, so no images are fetched from it.`,
+      });
+    }
+    if (jobs.get(name)?.state === "running") {
+      return yield* new ClinicalDatasetsError({
+        message: `${name} is being prepared. Wait for that to finish, then ask the agent in the conversation to fetch the images again.`,
+      });
+    }
+    yield* Effect.acquireUseRelease(
+      Effect.sync(() => fetching.set(name, (fetching.get(name) ?? 0) + 1)),
+      () =>
+        runM4(
+          name,
+          "fetch",
+          ["fetch-images", name, "--from-csv", input.list],
+          credentials === undefined
+            ? undefined
+            : {
+                credentials,
+                arguments: [LOGIN_ON_STDIN],
+                agreementUrl: dataset.agreementUrl ?? plannedAgreementUrl,
+              },
+          (event) => {
+            progress = advanceJob(progress, event);
+            input.onProgress?.(progress);
+          },
+        ),
+      () =>
+        Effect.sync(() => {
+          const others = (fetching.get(name) ?? 1) - 1;
+          if (others > 0) fetching.set(name, others);
+          else fetching.delete(name);
+        }),
+    );
+  });
 
   /** Why M4 would not define a dataset from a folder, in words for the person who chose it. */
   const describeDefinitionFailure = (name: string, failure: M4Failure | undefined) => {
@@ -1309,8 +1312,8 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const define: ClinicalDatasets["Service"]["define"] = (input) =>
-    Effect.gen(function* () {
+  const define: ClinicalDatasets["Service"]["define"] = Effect.fn("ClinicalDatasets.define")(
+    function* (input) {
       const name = yield* datasetName(input.name);
       const { source } = input;
       const title = input.title.trim().slice(0, 200);
@@ -1368,7 +1371,8 @@ const make = Effect.gen(function* () {
         "add",
         prepare(name, "add", ["init", name, "--src", source, "--no-interactive"], [source]),
       );
-    });
+    },
+  );
 
   /** The program that shows a folder in this machine's file manager. */
   const fileManager =
@@ -1378,8 +1382,8 @@ const make = Effect.gen(function* () {
    * The folder to show for a dataset: its prepared files where they are, as
    * M4 reports them, if they lie in M4's dataset store.
    */
-  const datasetFolder = (name: string) =>
-    Effect.gen(function* () {
+  const datasetFolder = Effect.fn("ClinicalDatasets.datasetFolder")(
+    function* (name: string) {
       const reported = (yield* readM4Datasets).find((dataset) => dataset.name === name);
       const store = yield* resolved(paths.dataDir);
       for (const candidate of [reported?.parquet_root, reported?.raw_root]) {
@@ -1389,34 +1393,35 @@ const make = Effect.gen(function* () {
         if (there && isWithin(store, folder)) return folder;
       }
       return paths.dataDir;
-    }).pipe(Effect.orElseSucceed(() => paths.dataDir));
+    },
+    Effect.orElseSucceed(() => paths.dataDir),
+  );
 
-  const openFolder: ClinicalDatasets["Service"]["openFolder"] = (input) =>
-    Effect.gen(function* () {
-      const folder =
-        input === undefined ? paths.dataDir : yield* datasetFolder(yield* datasetName(input));
-      yield* fileSystem.makeDirectory(folder, { recursive: true }).pipe(Effect.ignore);
-      yield* processRunner
-        .run({ command: fileManager, args: [folder], timeout: "10 seconds" })
-        .pipe(
-          Effect.catchTags({
-            // Without the program there is no file manager to show the folder in.
-            ProcessSpawnError: (cause) =>
-              Effect.fail(
-                new ClinicalDatasetsError({
-                  message: `Lincei could not open the folder. It is ${folder}.`,
-                  cause,
-                }),
-              ),
-            // Explorer exits with a failure when it opened the folder, and a file
-            // manager that stays open past the timeout has shown it too.
-            ProcessTimeoutError: () => Effect.void,
-            ProcessStdinError: () => Effect.void,
-            ProcessReadError: () => Effect.void,
-            ProcessOutputLimitError: () => Effect.void,
-          }),
-        );
-    });
+  const openFolder: ClinicalDatasets["Service"]["openFolder"] = Effect.fn(
+    "ClinicalDatasets.openFolder",
+  )(function* (input) {
+    const folder =
+      input === undefined ? paths.dataDir : yield* datasetFolder(yield* datasetName(input));
+    yield* fileSystem.makeDirectory(folder, { recursive: true }).pipe(Effect.ignore);
+    yield* processRunner.run({ command: fileManager, args: [folder], timeout: "10 seconds" }).pipe(
+      Effect.catchTags({
+        // Without the program there is no file manager to show the folder in.
+        ProcessSpawnError: (cause) =>
+          Effect.fail(
+            new ClinicalDatasetsError({
+              message: `Lincei could not open the folder. It is ${folder}.`,
+              cause,
+            }),
+          ),
+        // Explorer exits with a failure when it opened the folder, and a file
+        // manager that stays open past the timeout has shown it too.
+        ProcessTimeoutError: () => Effect.void,
+        ProcessStdinError: () => Effect.void,
+        ProcessReadError: () => Effect.void,
+        ProcessOutputLimitError: () => Effect.void,
+      }),
+    );
+  });
 
   /** Why M4 did not remove a dataset, in words for the person who asked. */
   const describeRemovalFailure = (name: string, failure: M4Failure | undefined) => {
@@ -1435,8 +1440,8 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const remove: ClinicalDatasets["Service"]["remove"] = (input) =>
-    Effect.gen(function* () {
+  const remove: ClinicalDatasets["Service"]["remove"] = Effect.fn("ClinicalDatasets.remove")(
+    function* (input) {
       const name = yield* datasetName(input);
       yield* requireM4;
       const job = jobs.get(name);
@@ -1478,10 +1483,11 @@ const make = Effect.gen(function* () {
       yield* fileSystem
         .remove(path.join(paths.preparingDir, name), { force: true })
         .pipe(Effect.ignore);
-    });
+    },
+  );
 
-  const cancel: ClinicalDatasets["Service"]["cancel"] = (input) =>
-    Effect.gen(function* () {
+  const cancel: ClinicalDatasets["Service"]["cancel"] = Effect.fn("ClinicalDatasets.cancel")(
+    function* (input) {
       const name = input.toLowerCase();
       const job = jobs.get(name);
       // Setup's download of the demo ends with setup, not with a request.
@@ -1490,7 +1496,8 @@ const make = Effect.gen(function* () {
       jobs.delete(name);
       listing = undefined;
       if (fiber !== undefined) yield* Fiber.interrupt(fiber);
-    });
+    },
+  );
 
   const prepareDemo = Effect.gen(function* () {
     const fiber =

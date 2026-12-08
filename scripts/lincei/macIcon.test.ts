@@ -38,7 +38,8 @@ const fakeActool = (catalog: string | undefined) => (command: ChildProcess.Comma
     if (catalog === undefined || command._tag !== "StandardCommand") return;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const outputDir = command.args[command.args.indexOf("--compile") + 1]!;
+    const outputDir = command.args[command.args.indexOf("--compile") + 1];
+    if (typeof outputDir !== "string") return;
     yield* fs.writeFileString(path.join(outputDir, "Assets.car"), catalog);
   });
 

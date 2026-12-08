@@ -2,11 +2,10 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId, type ScopedThreadRef } from "@t3tools/contracts";
 
 import {
+  pullRequestReferenceHostTarget,
   readPullRequestDetailSnapshot,
-  resolveDisplayedPullRequestDetail,
   resolvePullRequestReferenceHost,
 } from "../components/pullRequest/pullRequestDetail.logic";
-import { gitHubPullRequestBrowserUrl } from "../lib/openPullRequestLink";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { useProject } from "../state/entities";
 import { pullRequestEnvironment } from "../state/pullRequests";
@@ -18,13 +17,11 @@ type PanelPullRequestSurface = Extract<
   { kind: "pull-request" }
 >;
 
-// The reference keys the detail query atom, so it must keep its identity across renders.
-function usePanelPullRequestReference(
+function panelPullRequestReference(
   requestedReference: PanelPullRequestSurface | null,
   supportsMultiplePullRequests: boolean,
   repositoryIdentity: Parameters<typeof resolvePullRequestReferenceHost>[1],
 ) {
-  "use memo";
   if (requestedReference === null) return null;
   const input = {
     projectId: ProjectId.make(requestedReference.projectId),
@@ -56,19 +53,12 @@ export function useOpenPanelPullRequestUrl(threadRef: ScopedThreadRef | null) {
       ? scopeProjectRef(environmentId, ProjectId.make(requestedReference.projectId))
       : null,
   );
-  const reference = usePanelPullRequestReference(
+  const reference = panelPullRequestReference(
     requestedReference,
     supportsMultiplePullRequests,
     project?.repositoryIdentity,
   );
-  const detail = useEnvironmentQuery(
-    reference && environmentId
-      ? pullRequestEnvironment.detail({
-          environmentId,
-          input: reference,
-        })
-      : null,
-  ).data;
+  // Keep all reference/project reads before the query hook to preserve caching of reference and its detail atom.
   const cachedDetail =
     reference && environmentId
       ? readPullRequestDetailSnapshot(
@@ -77,13 +67,17 @@ export function useOpenPanelPullRequestUrl(threadRef: ScopedThreadRef | null) {
           reference,
         )
       : null;
-  return reference
-    ? (resolveDisplayedPullRequestDetail({ live: detail, cached: cachedDetail, reference })?.url ??
-        requestedReference?.url ??
-        gitHubPullRequestBrowserUrl(
-          project?.repositoryIdentity,
-          reference.repository,
-          reference.number,
-        ))
+  const fallbackUrl = reference
+    ? (requestedReference?.url ??
+      pullRequestReferenceHostTarget(reference, project?.repositoryIdentity).url)
     : undefined;
+  const detail = useEnvironmentQuery(
+    reference && environmentId
+      ? pullRequestEnvironment.detail({
+          environmentId,
+          input: { ...reference, allowStale: false },
+        })
+      : null,
+  ).data;
+  return reference ? ((detail ?? cachedDetail)?.url ?? fallbackUrl) : undefined;
 }

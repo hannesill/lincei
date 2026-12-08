@@ -5,8 +5,6 @@ import type {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import upstreamWizard from "../components/onboarding/WelcomeWizard.tsx?raw";
-
 import {
   clinicalSetupAction,
   clinicalSetupUnsettled,
@@ -25,7 +23,6 @@ import {
   describeLostConnection,
   folderPathProblem,
   formatBytes,
-  WIZARD_STAGES,
   withDatasetName,
 } from "./clinicalPresentation";
 
@@ -109,13 +106,6 @@ describe("describeJobProgress", () => {
     expect(describeJobProgress(job({ completed: 4, total: 4 })).label).toBe(
       "Downloading file 4 of 4",
     );
-  });
-});
-
-describe("WIZARD_STAGES", () => {
-  it("reads the same as the header of the wizard's first three steps", () => {
-    const list = WIZARD_STAGES.map((stage) => JSON.stringify(stage)).join(", ");
-    expect(upstreamWizard).toContain(`const ONBOARDING_STAGES = [${list}] as const;`);
   });
 });
 

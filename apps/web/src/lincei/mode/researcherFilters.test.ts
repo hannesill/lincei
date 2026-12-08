@@ -2,7 +2,7 @@ import type { ContextMenuItem } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { CommandPaletteGroup } from "~/components/CommandPalette.logic";
-import { SETTINGS_SEARCH_ITEMS } from "~/components/settings/settingsSearch";
+import { filterAvailableSettingsSearchItems } from "~/components/settings/settingsSearch";
 
 import {
   TECHIE_SETTINGS_IDS,
@@ -21,6 +21,24 @@ const action = (value: string): CommandPaletteGroup["items"][number] => ({
   title: value,
   icon: null,
   run: async () => undefined,
+});
+
+// Upstream keeps its catalog private; with every capability present, this is all of it.
+const SETTINGS_SEARCH_ITEMS = filterAvailableSettingsSearchItems({
+  hasCloudPublicConfig: true,
+  hasEnvironment: true,
+  hasProviderSettingsEnvironment: true,
+  canManageLocalBackend: true,
+  isWslSettingsRowVisible: true,
+  hasThreadAutoSettlement: true,
+  managedTunnelActive: true,
+  hasPeerLinkHost: true,
+  hasFastWorktreeCheckoutEnvironment: true,
+  hasAgentFeedbackEnvironment: true,
+  hasTextGeneratorsEnvironment: true,
+  hasPrimaryEnvironment: true,
+  hasSecretProvidersEnvironment: true,
+  hasMcpGatewayEnvironment: true,
 });
 
 describe("researcher mode filters", () => {
@@ -115,7 +133,7 @@ describe("researcher mode filters", () => {
   it("only names settings ids and pages that upstream still has", () => {
     const ids = new Set<string>(SETTINGS_SEARCH_ITEMS.map((item) => item.id));
     const targets = new Set<string>(
-      SETTINGS_SEARCH_ITEMS.flatMap((item) => ("targetId" in item ? [item.targetId] : [])),
+      SETTINGS_SEARCH_ITEMS.flatMap((item) => (item.targetId ? [item.targetId] : [])),
     );
     const paths = new Set<string>(SETTINGS_SEARCH_ITEMS.map((item) => item.to));
     expect([...TECHIE_SETTINGS_IDS].filter((id) => !ids.has(id) && !targets.has(id))).toEqual([]);

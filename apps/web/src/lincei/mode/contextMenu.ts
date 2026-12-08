@@ -13,10 +13,11 @@ export function linceiLocalApi(api: LocalApi): LocalApi {
     ...api,
     contextMenu: {
       ...api.contextMenu,
-      show: (items, position) =>
+      show: (items, position, source) =>
         api.contextMenu.show(
           isTechieMode() ? items : withoutTechieContextMenuItems(items),
           position,
+          source,
         ),
     },
   };

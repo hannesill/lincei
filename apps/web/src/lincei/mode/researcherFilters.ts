@@ -18,6 +18,8 @@ export const TECHIE_KEYBINDING_COMMANDS: ReadonlySet<KeybindingCommand> = new Se
   "terminal.splitVertical",
   "terminal.new",
   "terminal.close",
+  "terminal.previous",
+  "terminal.next",
   "diff.toggle",
   "editor.openFavorite",
   "composer.branch",
@@ -40,6 +42,7 @@ export function withoutTechieKeybindings<Rule extends { readonly command: Keybin
 
 const TECHIE_PALETTE_VALUES: ReadonlySet<string> = new Set([
   "action:pull-requests",
+  "action:issues",
   "action:link-pull-request",
   "action:open-thread-pull-requests",
   "action:copy-thread-reference",
@@ -105,10 +108,13 @@ export function withoutTechieContextMenuItems<T extends string>(
 
 /** Settings pages that only exist in Techie mode. */
 export const TECHIE_SETTINGS_PATHS: ReadonlySet<string> = new Set([
+  "/settings/diffs",
   "/settings/keybindings",
+  "/settings/devices",
   "/settings/source-control",
-  "/settings/storage",
+  "/settings/worktrees",
   "/settings/connections",
+  "/settings/access",
 ]);
 
 /**
@@ -126,6 +132,9 @@ export const TECHIE_SETTINGS_IDS: ReadonlySet<string> = new Set([
   "diff-layout",
   "proactive-panels",
   "background-activity",
+  "git-fetch-interval",
+  "storage-artifacts",
+  "storage-delete-now",
   "start-from-origin",
   "cli-command",
   "diagnostics",
@@ -133,7 +142,6 @@ export const TECHIE_SETTINGS_IDS: ReadonlySet<string> = new Set([
   "composer-context",
   "terminal-font",
   "usage-providers",
-  "cursor-keychain-usage",
   "provider-health-check-interval",
   "browser-profiles",
   "browser-default-viewport",
@@ -143,13 +151,11 @@ export const TECHIE_SETTINGS_IDS: ReadonlySet<string> = new Set([
   "browser-recording-mouse-presses",
   "device-hub",
   "device-platform-support",
+  "device-sources",
   "agent-device-access",
-  "device-hosts",
+  "simlock-hosts",
   "project-actions",
   "browser-default-profile",
-  "legacy-plan-mode",
-  "legacy-context-window-indicator",
-  "legacy-sidebar",
 ]);
 
 export function withoutTechieSettings<Item extends { readonly id: string; readonly to: string }>(

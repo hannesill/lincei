@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import type { ClinicalDataset, ClinicalDatasetJob, PhysioNetCredentials } from "@t3tools/contracts";
@@ -148,7 +149,7 @@ const withRequests = <A, E>(
         stopCount: () => stopCount,
       });
     }).pipe(Effect.provide(ClinicalImageRequests.layer.pipe(Layer.provide(datasets))));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 const COHORT = "dicom_id,subject_id\nd1,10000001\nd2,10000002\nd3,10000003\n";
 

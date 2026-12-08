@@ -60,31 +60,36 @@ const reworded = (rule: CopyRule) =>
  * Tests run against upstream's strings, so upstream's assertions pass
  * unmodified.
  */
-export function linceiBrandPlugin(): Plugin {
+export function linceiBrandPlugin(): Plugin[] {
   let enabled = true;
-  return {
+  const brand: Plugin = {
     name: "lincei:brand",
     enforce: "pre",
     configResolved(config) {
       enabled = config.mode !== "test";
     },
-    transform(code, id) {
-      if (!enabled || id.includes("/node_modules/")) return null;
-      if ((id.split("?")[0] ?? id).endsWith(`/${THEME_STYLESHEET.host}`)) {
-        // Tailwind compiles this source next and resolves the import, so
-        // theme.css is compiled with upstream's stylesheet, comes last at the
-        // same specificity, and is watched in dev. A tag in index.html would
-        // come before the app's stylesheet and lose every tie.
-        return { code: `${code}\n@import "${THEME_STYLESHEET.specifier}";\n`, map: null };
-      }
-      if (!SOURCE_FILE.test(id)) return null;
-      let next = code;
-      for (const rule of sourceRulesFor(id)) {
-        if (!next.includes(rule.from)) this.error(reworded(rule));
-        next = next.replace(rule.from, rule.to);
-      }
-      if (!id.includes(LINCEI_SOURCE)) next = rebrand(next) ?? next;
-      return next === code ? null : { code: next, map: null };
+    transform: {
+      // The GT compiler's transform is ordered "pre" as well and rewrites <T> and msg`` calls;
+      // this plugin comes first in vite.config.ts, so the rules still see upstream's source.
+      order: "pre",
+      handler(code, id) {
+        if (!enabled || id.includes("/node_modules/")) return null;
+        if ((id.split("?")[0] ?? id).endsWith(`/${THEME_STYLESHEET.host}`)) {
+          // Tailwind compiles this source next and resolves the import, so
+          // theme.css is compiled with upstream's stylesheet, comes last at the
+          // same specificity, and is watched in dev. A tag in index.html would
+          // come before the app's stylesheet and lose every tie.
+          return { code: `${code}\n@import "${THEME_STYLESHEET.specifier}";\n`, map: null };
+        }
+        if (!SOURCE_FILE.test(id)) return null;
+        let next = code;
+        for (const rule of sourceRulesFor(id)) {
+          if (!next.includes(rule.from)) this.error(reworded(rule));
+          next = next.replace(rule.from, rule.to);
+        }
+        if (!id.includes(LINCEI_SOURCE)) next = rebrand(next) ?? next;
+        return next === code ? null : { code: next, map: null };
+      },
     },
     transformIndexHtml: {
       // Before Vite touches the page, so the rules see upstream's source text.
@@ -100,4 +105,21 @@ export function linceiBrandPlugin(): Plugin {
       },
     },
   };
+  const title: Plugin = {
+    name: "lincei:title",
+    transformIndexHtml: {
+      // vite.config.ts stamps the title after the pass above, from branding.logic.ts loaded
+      // in Node, where the copy rules (including its stage label) never ran.
+      order: "post",
+      handler(html) {
+        if (!enabled) return html;
+        return html.replace(
+          /<title>([^<]*)<\/title>/,
+          (_, text: string) =>
+            `<title>${(rebrand(text) ?? text).replace("(Beta)", "(Alpha)")}</title>`,
+        );
+      },
+    },
+  };
+  return [brand, title];
 }
